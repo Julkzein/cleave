@@ -93,12 +93,13 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     }
 
     // ── Callbacks (stubs — bodies filled in later tasks) ─────────────────────
-    function beforeInitialize(address, PoolKey calldata, uint160)
+    function beforeInitialize(address, PoolKey calldata _key, uint160)
         external
         override
         onlyPoolManager
         returns (bytes4)
     {
+        if (Currency.unwrap(_key.currency1) != accountingAsset) revert WrongPool();
         return IHooks.beforeInitialize.selector;
     }
 
