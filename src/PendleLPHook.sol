@@ -12,10 +12,16 @@ import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {BeforeSwapDelta} from "v4-core/types/BeforeSwapDelta.sol";
 import {Currency, CurrencyLibrary} from "v4-core/types/Currency.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/types/PoolOperation.sol";
+import {StateLibrary} from "v4-core/libraries/StateLibrary.sol";
+import {FullMath} from "v4-core/libraries/FullMath.sol";
+import {FixedPoint128} from "v4-core/libraries/FixedPoint128.sol";
+import {TickMath} from "v4-core/libraries/TickMath.sol";
+import {LiquidityAmounts} from "v4-core-test/utils/LiquidityAmounts.sol";
 
 contract PendleLPHook is BaseHook, IUnlockCallback {
     using PoolIdLibrary for PoolKey;
     using CurrencyLibrary for Currency;
+    using StateLibrary for IPoolManager;
 
     // ── Immutable market parameters ──────────────────────────────────────────
     uint256 public immutable maturity;
@@ -161,7 +167,36 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
         syWrapper = _wrapper;
     }
 
-    function exchangeRate() external pure returns (uint256) { return 1e18; } // stub
+    // ── Internal helpers ──────────────────────────────────────────────────────
+    function _computePendingFees() internal view returns (uint256 pending0, uint256 pending1) {
+        if (liquidityOwned == 0) return (0, 0);
+        (uint256 fgInside0, uint256 fgInside1) = poolManager.getFeeGrowthInside(poolId, tickLower, tickUpper);
+        (, uint256 fgLast0, uint256 fgLast1) = poolManager.getPositionInfo(poolId, address(this), tickLower, tickUpper, bytes32(0));
+        pending0 = FullMath.mulDiv(fgInside0 - fgLast0, liquidityOwned, FixedPoint128.Q128);
+        pending1 = FullMath.mulDiv(fgInside1 - fgLast1, liquidityOwned, FixedPoint128.Q128);
+    }
+
+    function _computeSYExchangeRate() internal view returns (uint256) {
+        if (totalSYSupply == 0) return 1e18;
+        (uint160 sqrtPriceX96,,,) = poolManager.getSlot0(poolId);
+        (uint256 amount0, uint256 amount1) = LiquidityAmounts.getAmountsForLiquidity(
+            sqrtPriceX96,
+            TickMath.getSqrtPriceAtTick(tickLower),
+            TickMath.getSqrtPriceAtTick(tickUpper),
+            liquidityOwned
+        );
+        (uint256 pending0, uint256 pending1) = _computePendingFees();
+        amount0 += collectedFee0 + pending0;
+        amount1 += collectedFee1 + pending1;
+        uint256 amount0InToken1 = FullMath.mulDiv(FullMath.mulDiv(amount0, sqrtPriceX96, 1 << 96), sqrtPriceX96, 1 << 96);
+        uint256 lpValueInToken1 = amount0InToken1 + amount1;
+        return FullMath.mulDiv(lpValueInToken1, 1e18, totalSYSupply);
+    }
+
+    function exchangeRate() external view returns (uint256) {
+        return _computeSYExchangeRate();
+    }
+
     function getWatermark() external view returns (uint256) { return watermarkRate; }
     function updateYieldIndex(uint256) external {} // stub — called by afterSwap later
 }
