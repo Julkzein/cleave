@@ -8,7 +8,7 @@ import {IUnlockCallback} from "v4-core/interfaces/callback/IUnlockCallback.sol";
 import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/types/PoolId.sol";
-import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
+import {BalanceDelta, BalanceDeltaLibrary} from "v4-core/types/BalanceDelta.sol";
 import {BeforeSwapDelta} from "v4-core/types/BeforeSwapDelta.sol";
 import {Currency, CurrencyLibrary} from "v4-core/types/Currency.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/types/PoolOperation.sol";
@@ -17,11 +17,24 @@ import {FullMath} from "v4-core/libraries/FullMath.sol";
 import {FixedPoint128} from "v4-core/libraries/FixedPoint128.sol";
 import {TickMath} from "v4-core/libraries/TickMath.sol";
 import {LiquidityAmounts} from "v4-core-test/utils/LiquidityAmounts.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 contract PendleLPHook is BaseHook, IUnlockCallback {
     using PoolIdLibrary for PoolKey;
     using CurrencyLibrary for Currency;
     using StateLibrary for IPoolManager;
+    using BalanceDeltaLibrary for BalanceDelta;
+    using SafeERC20 for IERC20;
+
+    // ── Unlock callback dispatch ──────────────────────────────────────────────
+    enum CallbackAction { ADD_LIQUIDITY, REMOVE_LIQUIDITY }
+
+    struct CallbackData {
+        CallbackAction action;
+        uint128        liquidity;
+        address        counterparty;
+    }
 
     // ── Immutable market parameters ──────────────────────────────────────────
     uint256 public immutable maturity;
@@ -152,10 +165,130 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
         return (IHooks.afterSwap.selector, 0);
     }
 
-    // ── unlockCallback stub ───────────────────────────────────────────────────
-    function unlockCallback(bytes calldata) external override returns (bytes memory) {
+    // ── unlockCallback ────────────────────────────────────────────────────────
+    function unlockCallback(bytes calldata data) external override returns (bytes memory) {
         require(msg.sender == address(poolManager));
-        return "";
+        CallbackData memory params = abi.decode(data, (CallbackData));
+        if (params.action == CallbackAction.ADD_LIQUIDITY) {
+            return _handleAddLiquidity(params);
+        } else {
+            return _handleRemoveLiquidity(params);
+        }
+    }
+
+    function _handleAddLiquidity(CallbackData memory params) internal returns (bytes memory) {
+        (BalanceDelta callerDelta, BalanceDelta feesAccrued) = poolManager.modifyLiquidity(
+            poolKey,
+            ModifyLiquidityParams({
+                tickLower:      tickLower,
+                tickUpper:      tickUpper,
+                liquidityDelta: int256(uint256(params.liquidity)),
+                salt:           bytes32(0)
+            }),
+            ""
+        );
+        _collectFeesFromDelta(feesAccrued);
+
+        if (callerDelta.amount0() < 0) {
+            uint256 owed = uint256(uint128(-callerDelta.amount0()));
+            poolManager.sync(poolKey.currency0);
+            IERC20(Currency.unwrap(poolKey.currency0)).safeTransfer(address(poolManager), owed);
+            poolManager.settle();
+        }
+        if (callerDelta.amount1() < 0) {
+            uint256 owed = uint256(uint128(-callerDelta.amount1()));
+            poolManager.sync(poolKey.currency1);
+            IERC20(Currency.unwrap(poolKey.currency1)).safeTransfer(address(poolManager), owed);
+            poolManager.settle();
+        }
+        return abi.encode(int256(callerDelta.amount0()), int256(callerDelta.amount1()));
+    }
+
+    function _handleRemoveLiquidity(CallbackData memory params) internal returns (bytes memory) {
+        // Stub — implemented in Task 8
+        return abi.encode(uint256(0), uint256(0));
+    }
+
+    function _collectFeesFromDelta(BalanceDelta feesAccrued) internal {
+        if (feesAccrued.amount0() > 0) {
+            uint256 amt = uint256(uint128(feesAccrued.amount0()));
+            collectedFee0 += amt;
+            poolManager.take(poolKey.currency0, address(this), amt);
+        }
+        if (feesAccrued.amount1() > 0) {
+            uint256 amt = uint256(uint128(feesAccrued.amount1()));
+            collectedFee1 += amt;
+            poolManager.take(poolKey.currency1, address(this), amt);
+        }
+    }
+
+    // ── mintSY ────────────────────────────────────────────────────────────────
+    function mintSY(
+        uint256 amount0Desired,
+        uint256 amount1Desired,
+        address recipient
+    ) external returns (uint256 syOut, uint128 liquidityAdded) {
+        if (msg.sender != syWrapper) revert OnlyWrapper();
+        if (matured) revert MarketMatured();
+
+        IERC20(Currency.unwrap(poolKey.currency0)).safeTransferFrom(recipient, address(this), amount0Desired);
+        IERC20(Currency.unwrap(poolKey.currency1)).safeTransferFrom(recipient, address(this), amount1Desired);
+
+        (uint160 sqrtPriceX96,,,) = poolManager.getSlot0(poolId);
+        liquidityAdded = LiquidityAmounts.getLiquidityForAmounts(
+            sqrtPriceX96,
+            TickMath.getSqrtPriceAtTick(tickLower),
+            TickMath.getSqrtPriceAtTick(tickUpper),
+            amount0Desired,
+            amount1Desired
+        );
+        require(liquidityAdded > 0, "zero liquidity");
+
+        uint256 rateBefore = _computeSYExchangeRate();
+
+        bytes memory result = poolManager.unlock(
+            abi.encode(CallbackData({
+                action:       CallbackAction.ADD_LIQUIDITY,
+                liquidity:    liquidityAdded,
+                counterparty: recipient
+            }))
+        );
+        (int256 used0, int256 used1) = abi.decode(result, (int256, int256));
+
+        // Return unused tokens to recipient
+        uint256 u0 = used0 < 0 ? uint256(-used0) : 0;
+        uint256 u1 = used1 < 0 ? uint256(-used1) : 0;
+        if (amount0Desired > u0) IERC20(Currency.unwrap(poolKey.currency0)).safeTransfer(recipient, amount0Desired - u0);
+        if (amount1Desired > u1) IERC20(Currency.unwrap(poolKey.currency1)).safeTransfer(recipient, amount1Desired - u1);
+
+        liquidityOwned += liquidityAdded;
+
+        uint256 lpValue = _liquidityValueInToken1(liquidityAdded, sqrtPriceX96);
+        syOut = totalSYSupply == 0
+            ? lpValue
+            : FullMath.mulDiv(lpValue, 1e18, rateBefore);
+
+        totalSYSupply += syOut;
+        emit SYMinted(recipient, liquidityAdded, syOut);
+    }
+
+    function _liquidityValueInToken1(uint128 liq, uint160 sqrtPriceX96) internal view returns (uint256) {
+        (uint256 a0, uint256 a1) = LiquidityAmounts.getAmountsForLiquidity(
+            sqrtPriceX96,
+            TickMath.getSqrtPriceAtTick(tickLower),
+            TickMath.getSqrtPriceAtTick(tickUpper),
+            liq
+        );
+        uint256 a0InToken1 = FullMath.mulDiv(FullMath.mulDiv(a0, sqrtPriceX96, 1 << 96), sqrtPriceX96, 1 << 96);
+        return a0InToken1 + a1;
+    }
+
+    // ── settle (maturity) ─────────────────────────────────────────────────────
+    function settle() external {
+        require(block.timestamp >= maturity, "not at maturity");
+        require(!matured, "already settled");
+        matured = true;
+        emit Matured(_computeSYExchangeRate(), watermarkRate);
     }
 
     // ── Accessors for SYLP wrapper ────────────────────────────────────────────
