@@ -210,21 +210,30 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
             }),
             ""
         );
+        // Collect fee tokens explicitly; then settle the principal (callerDelta minus the fees
+        // that were already credited inside callerDelta = principalDelta + feesAccrued).
         _collectFeesFromDelta(feesAccrued);
 
-        if (callerDelta.amount0() < 0) {
-            uint256 owed = uint256(uint128(-callerDelta.amount0()));
+        // After _collectFeesFromDelta the outstanding delta per currency is:
+        //   callerDelta[i] - feesAccrued[i]  = principalDelta[i]  (always ≤ 0 for add-liq)
+        int256 principal0 = int256(callerDelta.amount0()) - int256(int128(feesAccrued.amount0()));
+        int256 principal1 = int256(callerDelta.amount1()) - int256(int128(feesAccrued.amount1()));
+
+        if (principal0 < 0) {
+            uint256 owed = uint256(-principal0);
             poolManager.sync(poolKey.currency0);
             IERC20(Currency.unwrap(poolKey.currency0)).safeTransfer(address(poolManager), owed);
             poolManager.settle();
         }
-        if (callerDelta.amount1() < 0) {
-            uint256 owed = uint256(uint128(-callerDelta.amount1()));
+        if (principal1 < 0) {
+            uint256 owed = uint256(-principal1);
             poolManager.sync(poolKey.currency1);
             IERC20(Currency.unwrap(poolKey.currency1)).safeTransfer(address(poolManager), owed);
             poolManager.settle();
         }
-        return abi.encode(int256(callerDelta.amount0()), int256(callerDelta.amount1()));
+        // Return the principal (what was actually spent from depositor's tokens),
+        // not callerDelta (which is net of collected fees).
+        return abi.encode(principal0, principal1);
     }
 
     function _handleRemoveLiquidity(CallbackData memory params) internal returns (bytes memory) {
@@ -238,13 +247,24 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
             }),
             ""
         );
-        _collectFeesFromDelta(feesAccrued);
+        // callerDelta = principalDelta + feesAccrued (already combined by PoolManager).
+        // Take the full callerDelta (principal + fees) so that delta = 0 after taking.
+        // Track fees in collectedFee0/1 but do NOT call take() again for them.
+        uint256 fee0 = feesAccrued.amount0() > 0 ? uint256(uint128(feesAccrued.amount0())) : 0;
+        uint256 fee1 = feesAccrued.amount1() > 0 ? uint256(uint128(feesAccrued.amount1())) : 0;
+        if (fee0 > 0) collectedFee0 += fee0;
+        if (fee1 > 0) collectedFee1 += fee1;
 
-        uint256 out0 = callerDelta.amount0() > 0 ? uint256(uint128(callerDelta.amount0())) : 0;
-        uint256 out1 = callerDelta.amount1() > 0 ? uint256(uint128(callerDelta.amount1())) : 0;
-        if (out0 > 0) poolManager.take(poolKey.currency0, address(this), out0);
-        if (out1 > 0) poolManager.take(poolKey.currency1, address(this), out1);
+        // Total available to take = principal + fees
+        uint256 total0 = callerDelta.amount0() > 0 ? uint256(uint128(callerDelta.amount0())) : 0;
+        uint256 total1 = callerDelta.amount1() > 0 ? uint256(uint128(callerDelta.amount1())) : 0;
+        if (total0 > 0) poolManager.take(poolKey.currency0, address(this), total0);
+        if (total1 > 0) poolManager.take(poolKey.currency1, address(this), total1);
 
+        // Return the principal amounts (callerDelta minus fees) so redeemSY can
+        // add fee0Share on top without double-counting.
+        uint256 out0 = total0 > fee0 ? total0 - fee0 : total0;
+        uint256 out1 = total1 > fee1 ? total1 - fee1 : total1;
         return abi.encode(out0, out1);
     }
 
