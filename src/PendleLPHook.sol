@@ -20,6 +20,10 @@ import {LiquidityAmounts} from "v4-core-test/utils/LiquidityAmounts.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
+interface IPendleLPHookInternal {
+    function updateYieldIndex(uint256 newRate) external;
+}
+
 contract PendleLPHook is BaseHook, IUnlockCallback {
     using PoolIdLibrary for PoolKey;
     using CurrencyLibrary for Currency;
@@ -162,7 +166,26 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
         BalanceDelta,
         bytes calldata
     ) external override onlyPoolManager returns (bytes4, int128) {
+        if (totalSYSupply == 0) return (IHooks.afterSwap.selector, 0);
+        uint256 currentRate = _computeSYExchangeRate();
+        if (currentRate > watermarkRate) {
+            watermarkRate = currentRate;
+            if (syWrapper != address(0)) {
+                // Notify wrapper — ignore failures (wrapper may not be set yet)
+                try IPendleLPHookInternal(syWrapper).updateYieldIndex(currentRate) {} catch {}
+            }
+            emit ExchangeRateUpdated(currentRate, currentRate);
+        }
         return (IHooks.afterSwap.selector, 0);
+    }
+
+    function pokeWatermark() external {
+        if (totalSYSupply == 0) return;
+        uint256 currentRate = _computeSYExchangeRate();
+        if (currentRate > watermarkRate) {
+            watermarkRate = currentRate;
+            emit ExchangeRateUpdated(currentRate, currentRate);
+        }
     }
 
     // ── unlockCallback ────────────────────────────────────────────────────────
@@ -205,8 +228,24 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     }
 
     function _handleRemoveLiquidity(CallbackData memory params) internal returns (bytes memory) {
-        // Stub — implemented in Task 8
-        return abi.encode(uint256(0), uint256(0));
+        (BalanceDelta callerDelta, BalanceDelta feesAccrued) = poolManager.modifyLiquidity(
+            poolKey,
+            ModifyLiquidityParams({
+                tickLower:      tickLower,
+                tickUpper:      tickUpper,
+                liquidityDelta: -int256(uint256(params.liquidity)),
+                salt:           bytes32(0)
+            }),
+            ""
+        );
+        _collectFeesFromDelta(feesAccrued);
+
+        uint256 out0 = callerDelta.amount0() > 0 ? uint256(uint128(callerDelta.amount0())) : 0;
+        uint256 out1 = callerDelta.amount1() > 0 ? uint256(uint128(callerDelta.amount1())) : 0;
+        if (out0 > 0) poolManager.take(poolKey.currency0, address(this), out0);
+        if (out1 > 0) poolManager.take(poolKey.currency1, address(this), out1);
+
+        return abi.encode(out0, out1);
     }
 
     function _collectFeesFromDelta(BalanceDelta feesAccrued) internal {
@@ -289,6 +328,43 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
         require(!matured, "already settled");
         matured = true;
         emit Matured(_computeSYExchangeRate(), watermarkRate);
+    }
+
+    // ── redeemSY ──────────────────────────────────────────────────────────────
+    function redeemSY(
+        uint256 syIn,
+        address recipient
+    ) external returns (uint256 amount0Out, uint256 amount1Out) {
+        if (msg.sender != syWrapper) revert OnlyWrapper();
+        if (!matured) revert NotMatured();
+        require(syIn > 0 && syIn <= totalSYSupply, "invalid syIn");
+
+        uint128 liquidityToRemove = uint128(FullMath.mulDiv(liquidityOwned, syIn, totalSYSupply));
+
+        bytes memory result = poolManager.unlock(
+            abi.encode(CallbackData({
+                action:       CallbackAction.REMOVE_LIQUIDITY,
+                liquidity:    liquidityToRemove,
+                counterparty: recipient
+            }))
+        );
+        (amount0Out, amount1Out) = abi.decode(result, (uint256, uint256));
+
+        // Pro-rata collected fees
+        uint256 fee0Share = FullMath.mulDiv(collectedFee0, syIn, totalSYSupply);
+        uint256 fee1Share = FullMath.mulDiv(collectedFee1, syIn, totalSYSupply);
+        collectedFee0 -= fee0Share;
+        collectedFee1 -= fee1Share;
+        amount0Out += fee0Share;
+        amount1Out += fee1Share;
+
+        liquidityOwned -= liquidityToRemove;
+        totalSYSupply  -= syIn;
+
+        if (amount0Out > 0) IERC20(Currency.unwrap(poolKey.currency0)).safeTransfer(recipient, amount0Out);
+        if (amount1Out > 0) IERC20(Currency.unwrap(poolKey.currency1)).safeTransfer(recipient, amount1Out);
+
+        emit SYBurned(recipient, liquidityToRemove, syIn);
     }
 
     // ── Accessors for SYLP wrapper ────────────────────────────────────────────

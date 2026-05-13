@@ -67,4 +67,49 @@ contract MintRedeemTest is HookTestBase {
         assertApproxEqRel(rate1, rate2, 0.005e18, "rate unchanged after second mint");
         assertApproxEqRel(sy1, sy2, 0.005e18, "equal deposits => equal SY");
     }
+
+    function test_settle_revertsBeforeMaturity() public {
+        vm.expectRevert();
+        hook.settle();
+    }
+
+    function test_settle_succeedsAtMaturity() public {
+        vm.warp(hook.maturity());
+        hook.settle();
+        assertTrue(hook.matured());
+    }
+
+    function test_redeemSY_revertsBeforeMaturity() public {
+        uint256 amt = 100e18;
+        token0.mint(address(this), amt);
+        token1.mint(address(this), amt);
+        token0.approve(address(hook), amt);
+        token1.approve(address(hook), amt);
+        (uint256 syOut,) = hook.mintSY(amt, amt, address(this));
+        vm.expectRevert();
+        hook.redeemSY(syOut, address(this));
+    }
+
+    function test_redeemSY_returnsTokensAfterMaturity() public {
+        uint256 amt = 100e18;
+        token0.mint(address(this), amt);
+        token1.mint(address(this), amt);
+        token0.approve(address(hook), amt);
+        token1.approve(address(hook), amt);
+        (uint256 syOut,) = hook.mintSY(amt, amt, address(this));
+
+        vm.warp(hook.maturity());
+        hook.settle();
+
+        uint256 b0 = token0.balanceOf(address(this));
+        uint256 b1 = token1.balanceOf(address(this));
+        hook.redeemSY(syOut, address(this));
+        assertGt(
+            token0.balanceOf(address(this)) + token1.balanceOf(address(this)),
+            b0 + b1,
+            "must receive tokens back"
+        );
+        assertEq(hook.totalSYSupply(), 0);
+        assertEq(hook.liquidityOwned(), 0);
+    }
 }
