@@ -49,6 +49,7 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
     bool    public matured;
     address public syWrapper;
+    address public immutable deployer;
 
     // ── Pool identity (set in afterInitialize) ────────────────────────────────
     PoolKey public poolKey;
@@ -76,6 +77,7 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     error MarketMatured();
     error NotMatured();
     error OnlyWrapper();
+    error OnlyDeployer();
     error WrongPool();
     error AlreadySet();
     error AlreadyMatured();
@@ -91,6 +93,7 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
         tickLower       = _tickLower;
         tickUpper       = _tickUpper;
         accountingAsset = _accountingAsset;
+        deployer        = msg.sender;
         // Validate hook address encodes correct flags
         Hooks.validateHookPermissions(IHooks(address(this)), getHookPermissions());
     }
@@ -184,6 +187,9 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
         uint256 currentRate = _computeSYExchangeRate();
         if (currentRate > watermarkRate) {
             watermarkRate = currentRate;
+            if (syWrapper != address(0)) {
+                try IPendleLPHookInternal(syWrapper).updateYieldIndex(currentRate) {} catch {}
+            }
             emit ExchangeRateUpdated(currentRate, currentRate);
         }
     }
@@ -392,6 +398,7 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     function token1() external view returns (address) { return Currency.unwrap(poolKey.currency1); }
 
     function setSYWrapper(address _wrapper) external {
+        if (msg.sender != deployer) revert OnlyDeployer();
         if (syWrapper != address(0)) revert AlreadySet();
         syWrapper = _wrapper;
     }
@@ -401,8 +408,11 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
         if (liquidityOwned == 0) return (0, 0);
         (uint256 fgInside0, uint256 fgInside1) = poolManager.getFeeGrowthInside(poolId, tickLower, tickUpper);
         (, uint256 fgLast0, uint256 fgLast1) = poolManager.getPositionInfo(poolId, address(this), tickLower, tickUpper, bytes32(0));
-        pending0 = FullMath.mulDiv(fgInside0 - fgLast0, liquidityOwned, FixedPoint128.Q128);
-        pending1 = FullMath.mulDiv(fgInside1 - fgLast1, liquidityOwned, FixedPoint128.Q128);
+        // Fee growth values are uint256 and wrap by design (v4 uses unchecked arithmetic)
+        unchecked {
+            pending0 = FullMath.mulDiv(fgInside0 - fgLast0, liquidityOwned, FixedPoint128.Q128);
+            pending1 = FullMath.mulDiv(fgInside1 - fgLast1, liquidityOwned, FixedPoint128.Q128);
+        }
     }
 
     function _computeSYExchangeRate() internal view returns (uint256) {
@@ -427,5 +437,4 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     }
 
     function getWatermark() external view returns (uint256) { return watermarkRate; }
-    function updateYieldIndex(uint256) external {} // stub — called by afterSwap later
 }
