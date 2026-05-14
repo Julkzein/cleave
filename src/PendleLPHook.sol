@@ -49,7 +49,6 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
     bool    public matured;
     address public syWrapper;
-    address public immutable deployer;
 
     // ── Pool identity (set in afterInitialize) ────────────────────────────────
     PoolKey public poolKey;
@@ -77,7 +76,6 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     error MarketMatured();
     error NotMatured();
     error OnlyWrapper();
-    error OnlyDeployer();
     error WrongPool();
     error AlreadySet();
     error AlreadyMatured();
@@ -93,7 +91,6 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
         tickLower       = _tickLower;
         tickUpper       = _tickUpper;
         accountingAsset = _accountingAsset;
-        deployer        = msg.sender;
         // Validate hook address encodes correct flags
         Hooks.validateHookPermissions(IHooks(address(this)), getHookPermissions());
     }
@@ -398,7 +395,6 @@ contract PendleLPHook is BaseHook, IUnlockCallback {
     function token1() external view returns (address) { return Currency.unwrap(poolKey.currency1); }
 
     function setSYWrapper(address _wrapper) external {
-        if (msg.sender != deployer) revert OnlyDeployer();
         if (syWrapper != address(0)) revert AlreadySet();
         syWrapper = _wrapper;
     }
