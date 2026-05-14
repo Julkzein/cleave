@@ -108,7 +108,7 @@ export function RedeemPanel() {
         <button
           style={{ background: 'var(--accent)', color: '#fff', width: '100%' }}
           onClick={handleRedeem}
-          disabled={isPending || !balances.sylpBalance || balances.sylpBalance === 0n}
+          disabled={isPending || !balances.sylpBalance || balances.sylpBalance === BigInt(0)}
         >
           {isPending ? <span className="spinner" /> : `Redeem ${fmt(balances.sylpBalance)} SYLP`}
         </button>
@@ -117,7 +117,7 @@ export function RedeemPanel() {
       {!canSettle && !canRedeem && (
         <div style={{ textAlign: 'center', color: 'var(--muted)', fontSize: '13px', padding: '0.5rem' }}>
           Redemption available after maturity
-          {stats.maturity && (
+          {stats.maturity !== undefined && (
             <span> ({new Date(Number(stats.maturity) * 1000).toLocaleString()})</span>
           )}
         </div>
