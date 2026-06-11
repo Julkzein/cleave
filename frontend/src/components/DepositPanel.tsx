@@ -27,7 +27,7 @@ export function DepositPanel() {
 
   const handleApprove = useCallback(async (tokenAddr: `0x${string}`, which: string) => {
     if (!address) return
-    setStatus(`Approving ${which}…`)
+    setStatus(`APPROVING ${which}…`)
     try {
       const h = await writeContractAsync({
         address: tokenAddr,
@@ -36,16 +36,16 @@ export function DepositPanel() {
         args: [ADDRESSES.SYLP, maxUint256],
       })
       setHash(h)
-      setStatus(`${which} approved ✓`)
+      setStatus(`${which} APPROVED ✓`)
       balances.refetch()
     } catch (e: any) {
-      setStatus(`Error: ${e.shortMessage ?? e.message}`)
+      setStatus(`ERR: ${e.shortMessage ?? e.message}`)
     }
   }, [address, writeContractAsync, balances])
 
   const handleMint = useCallback(async (tokenAddr: `0x${string}`, which: string) => {
     if (!address) return
-    setStatus(`Minting ${which}…`)
+    setStatus(`MINTING ${which}…`)
     try {
       const h = await writeContractAsync({
         address: tokenAddr,
@@ -54,16 +54,16 @@ export function DepositPanel() {
         args: [address, parseEther('1000')],
       })
       setHash(h)
-      setStatus(`1000 ${which} minted ✓`)
+      setStatus(`1000 ${which} MINTED ✓`)
       balances.refetch()
     } catch (e: any) {
-      setStatus(`Error: ${e.shortMessage ?? e.message}`)
+      setStatus(`ERR: ${e.shortMessage ?? e.message}`)
     }
   }, [address, writeContractAsync, balances])
 
   const handleDeposit = useCallback(async () => {
     if (!address || !amt) return
-    setStatus('Depositing…')
+    setStatus('DEPOSITING…')
     try {
       const a = parseEther(amt)
       const h = await writeContractAsync({
@@ -73,81 +73,84 @@ export function DepositPanel() {
         args: [address, a, a, 0n],
       })
       setHash(h)
-      setStatus('Deposit successful ✓')
+      setStatus('DEPOSIT OK ✓')
       setAmt('')
       balances.refetch()
     } catch (e: any) {
-      setStatus(`Error: ${e.shortMessage ?? e.message}`)
+      setStatus(`ERR: ${e.shortMessage ?? e.message}`)
     }
   }, [address, amt, writeContractAsync, balances])
 
   if (!address) {
     return (
-      <div className="card" style={{ textAlign: 'center', color: 'var(--muted)', padding: '2rem' }}>
-        Connect wallet to deposit
+      <div className="card" style={{ textAlign: 'center', color: 'var(--muted)', padding: '2rem', letterSpacing: '0.08em' }}>
+        CONNECT WALLET TO DEPOSIT
       </div>
     )
   }
 
   return (
-    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#fff' }}>Deposit</h2>
+    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', paddingBottom: '0.5rem', borderBottom: '1px solid var(--border)' }}>
+        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent)', letterSpacing: '0.14em' }}>DEPOSIT</span>
+      </div>
 
-      {/* Balances */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem', fontSize: '13px' }}>
-        <BalBox label="mUSDC" value={fmt(balances.balance0)} />
-        <BalBox label="mWETH" value={fmt(balances.balance1)} />
-        <BalBox label="SYLP"  value={fmt(balances.sylpBalance)} accent />
+      {/* Balances — read-only display */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+        <span style={{ fontSize: '9px', color: 'var(--muted)', letterSpacing: '0.12em', fontWeight: 700, marginBottom: '0.15rem' }}>BALANCES</span>
+        <BalRow label="mUSDC" value={fmt(balances.balance0)} />
+        <BalRow label="mWETH" value={fmt(balances.balance1)} />
+        <BalRow label="SYLP"  value={fmt(balances.sylpBalance)} accent />
       </div>
 
       {/* Faucet */}
-      <div style={{ display: 'flex', gap: '0.5rem' }}>
+      <div style={{ display: 'flex', gap: '0.4rem' }}>
         <button
-          style={{ flex: 1, background: '#1a1a2e', color: 'var(--muted)', fontSize: '13px', padding: '0.45rem' }}
+          style={{ flex: 1, background: '#050505', borderColor: 'var(--border)' }}
           onClick={() => handleMint(ADDRESSES.TOKEN0, 'mUSDC')}
           disabled={isPending}
         >
-          Faucet mUSDC
+          FAUCET mUSDC
         </button>
         <button
-          style={{ flex: 1, background: '#1a1a2e', color: 'var(--muted)', fontSize: '13px', padding: '0.45rem' }}
+          style={{ flex: 1, background: '#050505', borderColor: 'var(--border)' }}
           onClick={() => handleMint(ADDRESSES.TOKEN1, 'mWETH')}
           disabled={isPending}
         >
-          Faucet mWETH
+          FAUCET mWETH
         </button>
       </div>
 
       {/* Approve */}
       {(needApprove0 || needApprove1) && (
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
           {needApprove0 && (
             <button
-              style={{ flex: 1, background: 'var(--accent2)', color: '#fff' }}
+              style={{ flex: 1, background: '#001a30', color: 'var(--accent2)', borderColor: '#003a60' }}
               onClick={() => handleApprove(ADDRESSES.TOKEN0, 'mUSDC')}
               disabled={isPending}
             >
-              Approve mUSDC
+              APPROVE mUSDC
             </button>
           )}
           {needApprove1 && (
             <button
-              style={{ flex: 1, background: 'var(--accent2)', color: '#fff' }}
+              style={{ flex: 1, background: '#001a30', color: 'var(--accent2)', borderColor: '#003a60' }}
               onClick={() => handleApprove(ADDRESSES.TOKEN1, 'mWETH')}
               disabled={isPending}
             >
-              Approve mWETH
+              APPROVE mWETH
             </button>
           )}
         </div>
       )}
 
       {/* Amount + deposit */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <label style={{ fontSize: '12px', color: 'var(--muted)' }}>
-          Amount each token (equal mUSDC + mWETH)
-        </label>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+        <span style={{ fontSize: '10px', color: 'var(--muted)', letterSpacing: '0.1em' }}>
+          AMOUNT (EQUAL mUSDC + mWETH)
+        </span>
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
           <input
             type="number"
             placeholder="100"
@@ -156,25 +159,32 @@ export function DepositPanel() {
             min="0"
           />
           <button
-            style={{ background: 'var(--accent)', color: '#fff', whiteSpace: 'nowrap' }}
+            style={{
+              background: needApprove0 || needApprove1 ? '#050505' : '#001a0d',
+              color: needApprove0 || needApprove1 ? 'var(--muted)' : 'var(--accent)',
+              borderColor: needApprove0 || needApprove1 ? 'var(--border)' : 'var(--accent)',
+              whiteSpace: 'nowrap',
+              minWidth: '110px',
+            }}
             onClick={handleDeposit}
             disabled={!amt || needApprove0 || needApprove1 || isPending}
           >
-            {isPending ? <span className="spinner" /> : 'Deposit Pair'}
+            {isPending ? <span className="spinner" /> : 'DEPOSIT PAIR'}
           </button>
         </div>
-        <p style={{ fontSize: '12px', color: 'var(--muted)' }}>
-          Deposits equal amounts of mUSDC + mWETH, mints SYLP (ERC-5115 SY) tokens.
-        </p>
+        <span style={{ fontSize: '10px', color: 'var(--muted)' }}>
+          mints SYLP (ERC-5115) tokens
+        </span>
       </div>
 
       {status && (
         <div style={{
-          fontSize: '13px',
-          padding: '0.6rem 0.9rem',
-          borderRadius: '8px',
-          background: status.startsWith('Error') ? '#270d0d' : '#0d1f14',
-          color: status.startsWith('Error') ? 'var(--red)' : 'var(--green)',
+          fontSize: '11px',
+          padding: '0.5rem 0.75rem',
+          background: status.startsWith('ERR') ? '#1a0000' : '#001a0a',
+          color: status.startsWith('ERR') ? 'var(--red)' : 'var(--green)',
+          borderLeft: `2px solid ${status.startsWith('ERR') ? 'var(--red)' : 'var(--green)'}`,
+          letterSpacing: '0.04em',
         }}>
           {status}
         </div>
@@ -183,16 +193,16 @@ export function DepositPanel() {
   )
 }
 
-function BalBox({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+function BalRow({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div style={{
-      background: 'var(--bg)',
-      border: `1px solid ${accent ? 'var(--accent2)' : 'var(--border)'}`,
-      borderRadius: '8px',
-      padding: '0.5rem 0.7rem',
-    }}>
-      <div style={{ fontSize: '11px', color: 'var(--muted)', marginBottom: '2px' }}>{label}</div>
-      <div style={{ fontWeight: 700, fontSize: '15px', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+      <span style={{ color: 'var(--muted)', fontSize: '10px', letterSpacing: '0.06em' }}>{label}</span>
+      <span style={{
+        fontVariantNumeric: 'tabular-nums',
+        color: accent ? 'var(--accent)' : 'var(--text)',
+      }}>
+        {value}
+      </span>
     </div>
   )
 }

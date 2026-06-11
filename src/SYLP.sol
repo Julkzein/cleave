@@ -116,7 +116,7 @@ contract SYLP is ERC20, IStandardizedYield {
         return (amountTokenToDeposit * 1e18) / hook.exchangeRate();
     }
 
-    function previewRedeem(uint256 amountSharesToRedeem, address tokenOut) external view override returns (uint256) {
+    function previewRedeem(address tokenOut, uint256 amountSharesToRedeem) external view override returns (uint256) {
         if (tokenOut != token0 && tokenOut != token1) revert InvalidTokenOut(tokenOut);
         return (amountSharesToRedeem * hook.exchangeRate()) / 1e18;
     }
@@ -154,12 +154,11 @@ contract SYLP is ERC20, IStandardizedYield {
         r = new uint256[](1); r[0] = yieldIndex;
     }
 
-    function rewardIndexesCurrent() external override returns (uint256[] memory r) {
+    function rewardIndexesCurrent() external view override returns (uint256[] memory r) {
         r = new uint256[](1); r[0] = yieldIndex;
     }
 
-    function accruedRewards(address user) external view override returns (address[] memory tokens, uint256[] memory amounts) {
-        tokens = new address[](1); tokens[0] = token1;
+    function accruedRewards(address user) external view override returns (uint256[] memory amounts) {
         amounts = new uint256[](1); amounts[0] = _pendingYield(user);
     }
 

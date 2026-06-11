@@ -1,10 +1,19 @@
+import deployments from './deployments.json'
+
 export const ADDRESSES = {
-  POOL_MANAGER: '0x00B036B58a818B1BC34d502D3fE730Db729e62AC' as const,
-  TOKEN0:       '0x479c2f47Bb5FdBae741E398e32c1645853a3aD61' as const,
-  TOKEN1:       '0x7B89f06645f980ac281eE33758Abd8c2EdD6e302' as const,
-  HOOK:         '0x25C138fe55923485a0CB5507B7a65965E049ba40' as const,
-  SYLP:         '0x0BD7eA49aa0E401E1d1c8C01C817d8C59fc3ca88' as const,
+  POOL_MANAGER:    deployments.poolManager   as `0x${string}`,
+  TOKEN0:          deployments.token0        as `0x${string}`,
+  TOKEN1:          deployments.token1        as `0x${string}`,
+  HOOK:            deployments.hook          as `0x${string}`,
+  SYLP:            deployments.sylp          as `0x${string}`,
+  SWAP_SIMULATOR:  deployments.swapSimulator as `0x${string}`,
+  YIELD_CONTRACT:  (deployments as any).yieldContract as `0x${string}` | undefined,
+  PTLP:            (deployments as any).ptlp          as `0x${string}` | undefined,
+  YTLP:            (deployments as any).ytlp          as `0x${string}` | undefined,
 } as const
+
+export const CHAIN_ID = deployments.chainId
+export const MATURITY = BigInt(deployments.maturity)
 
 export const HOOK_ABI = [
   { name: 'exchangeRate',   type: 'function', stateMutability: 'view',       inputs: [],                                                                       outputs: [{ type: 'uint256' }] },
@@ -35,4 +44,39 @@ export const ERC20_ABI = [
   { name: 'approve',    type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'spender', type: 'address' }, { name: 'amount',  type: 'uint256' }],                                                       outputs: [{ type: 'bool'    }] },
   { name: 'symbol',     type: 'function', stateMutability: 'view',       inputs: [],                                                                                                                                   outputs: [{ type: 'string'  }] },
   { name: 'mint',       type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }],                                                              outputs: [] },
+] as const
+
+export const SWAP_SIMULATOR_ABI = [
+  { name: 'simulateSmallSwap', type: 'function', stateMutability: 'nonpayable', inputs: [],                                          outputs: [] },
+  { name: 'simulateLargeSwap', type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'zeroForOne', type: 'bool' }],      outputs: [] },
+] as const
+
+export const YIELD_CONTRACT_ABI = [
+  { name: 'settled',          type: 'function', stateMutability: 'view',       inputs: [],                                                              outputs: [{ type: 'bool'    }] },
+  { name: 'finalRate',        type: 'function', stateMutability: 'view',       inputs: [],                                                              outputs: [{ type: 'uint256' }] },
+  { name: 'finalYieldIndex',  type: 'function', stateMutability: 'view',       inputs: [],                                                              outputs: [{ type: 'uint256' }] },
+  { name: 'syEscrowed',       type: 'function', stateMutability: 'view',       inputs: [],                                                              outputs: [{ type: 'uint256' }] },
+  { name: 'ptlp',             type: 'function', stateMutability: 'view',       inputs: [],                                                              outputs: [{ type: 'address' }] },
+  { name: 'ytlp',             type: 'function', stateMutability: 'view',       inputs: [],                                                              outputs: [{ type: 'address' }] },
+  { name: 'mintPYFromSY',     type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'syAmount', type: 'uint256' }],                         outputs: [{ name: 'ptOut', type: 'uint256' }, { name: 'ytOut', type: 'uint256' }] },
+  { name: 'redeemPYToSY',     type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'amount',   type: 'uint256' }],                         outputs: [{ name: 'syOut', type: 'uint256' }] },
+  { name: 'settleAtMaturity', type: 'function', stateMutability: 'nonpayable', inputs: [],                                                              outputs: [] },
+  { name: 'redeemPT',         type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'ptAmount', type: 'uint256' }],                         outputs: [{ name: 'syOut', type: 'uint256' }] },
+  { name: 'redeemYT',         type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'ytAmount', type: 'uint256' }],                         outputs: [{ name: 'syOut', type: 'uint256' }] },
+] as const
+
+export const PTLP_ABI = [
+  { name: 'balanceOf',  type: 'function', stateMutability: 'view',       inputs: [{ name: 'account', type: 'address' }],                                                             outputs: [{ type: 'uint256' }] },
+  { name: 'totalSupply',type: 'function', stateMutability: 'view',       inputs: [],                                                                                                   outputs: [{ type: 'uint256' }] },
+  { name: 'allowance',  type: 'function', stateMutability: 'view',       inputs: [{ name: 'owner', type: 'address' }, { name: 'spender', type: 'address' }],                         outputs: [{ type: 'uint256' }] },
+  { name: 'approve',    type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'spender', type: 'address' }, { name: 'amount', type: 'uint256' }],                        outputs: [{ type: 'bool'    }] },
+] as const
+
+export const YTLP_ABI = [
+  { name: 'balanceOf',      type: 'function', stateMutability: 'view',       inputs: [{ name: 'account', type: 'address' }],                                                         outputs: [{ type: 'uint256' }] },
+  { name: 'totalSupply',    type: 'function', stateMutability: 'view',       inputs: [],                                                                                               outputs: [{ type: 'uint256' }] },
+  { name: 'allowance',      type: 'function', stateMutability: 'view',       inputs: [{ name: 'owner', type: 'address' }, { name: 'spender', type: 'address' }],                     outputs: [{ type: 'uint256' }] },
+  { name: 'approve',        type: 'function', stateMutability: 'nonpayable', inputs: [{ name: 'spender', type: 'address' }, { name: 'amount', type: 'uint256' }],                    outputs: [{ type: 'bool'    }] },
+  { name: 'accruedYield',   type: 'function', stateMutability: 'view',       inputs: [{ name: 'user',    type: 'address' }],                                                          outputs: [{ type: 'uint256' }] },
+  { name: 'userYieldIndex', type: 'function', stateMutability: 'view',       inputs: [{ name: 'user',    type: 'address' }],                                                          outputs: [{ type: 'uint256' }] },
 ] as const

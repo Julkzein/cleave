@@ -1,4 +1,25 @@
-cache/
+# Foundry
 out/
-.env
+cache/
 broadcast/
+
+# Environment
+.env
+.env.local
+
+# Forge coverage and snapshots
+lcov.info
+.gas-snapshot
+
+# macOS
+.DS_Store
+
+# Frontend
+frontend/dist/
+frontend/node_modules/
+
+# Claude Code internal
+.claude/
+
+# Internal planning docs
+docs/superpowers/

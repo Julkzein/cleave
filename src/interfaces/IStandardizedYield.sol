@@ -16,8 +16,8 @@ interface IStandardizedYield {
     function isValidTokenIn(address token) external view returns (bool);
     function isValidTokenOut(address token) external view returns (bool);
     function previewDeposit(address tokenIn, uint256 amountTokenToDeposit) external view returns (uint256 amountSharesOut);
-    function previewRedeem(uint256 amountSharesToRedeem, address tokenOut) external view returns (uint256 amountTokenOut);
-    function accruedRewards(address user) external view returns (address[] memory rewardTokens, uint256[] memory rewardAmounts);
+    function previewRedeem(address tokenOut, uint256 amountSharesToRedeem) external view returns (uint256 amountTokenOut);
+    function accruedRewards(address user) external view returns (uint256[] memory rewardAmounts);
     function rewardIndexesCurrent() external returns (uint256[] memory indexes);
     function rewardIndexesStored() external view returns (uint256[] memory indexes);
     function getRewardTokens() external view returns (address[] memory);

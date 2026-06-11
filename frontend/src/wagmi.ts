@@ -15,7 +15,7 @@ export const unichainSepolia = defineChain({
 })
 
 export const wagmiConfig = getDefaultConfig({
-  appName: 'PT-LP / YT-LP Hook',
+  appName: 'cleave',
   projectId: 'ptlp-ytlp-hook-demo',
   chains: [unichainSepolia],
   ssr: false,

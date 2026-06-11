@@ -7,7 +7,7 @@ via_ir = true
 optimizer = true
 optimizer_runs = 200
 ffi = true
-fs_permissions = [{ access = "read", path = "./" }]
+fs_permissions = [{ access = "read-write", path = "./" }]
 
 remappings = [
     "v4-core/=lib/v4-core/src/",
@@ -23,3 +23,7 @@ runs = 256
 [rpc_endpoints]
 unichain = "${UNICHAIN_RPC_URL}"
 unichain-sepolia = "${UNICHAIN_SEPOLIA_RPC_URL}"
+arbitrum-one = "${ARBITRUM_RPC_URL:-https://arbitrum-one.publicnode.com}"
+
+[etherscan]
+unichain-sepolia = { key = "${ETHERSCAN_API_KEY}", url = "https://api-sepolia.uniscan.xyz/api", chain = 1301 }
