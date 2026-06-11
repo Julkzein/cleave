@@ -99,7 +99,7 @@ Node.js 20 or later (frontend only)
 ### Clone and install
 
 ```bash
-git clone https://github.com/delforgej/cleave
+git clone https://github.com/Julkzein/cleave
 cd cleave
 forge install
 ```
